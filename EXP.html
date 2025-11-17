@@ -105,7 +105,7 @@
             // Checks for the use of an IP address instead of a domain name.
             ipAddressInHost: {
                 name: "IP Address in Hostname",
-                weight: 40,
+                weight: 30,
                 check: (url, parsed) => {
                     if (!parsed.hostname) return false;
                     // Simple check for four octets
@@ -117,14 +117,14 @@
             // Checks for the '@' symbol, which causes the browser to ignore everything before it.
             atSymbolPresence: {
                 name: "'@' Symbol (Redirection)",
-                weight: 30,
+                weight: 20,
                 check: (url, parsed) => url.includes('@'),
                 description: "The '@' symbol can redirect the user to a different domain than what appears before it."
             },
             // Checks for excessive subdomains, often used to place the legitimate domain name as a subdomain of a malicious one.
             subdomainDepth: {
                 name: "Excessive Subdomain Depth (> 2)",
-                weight: 25,
+                weight: 15,
                 check: (url, parsed) => {
                     if (!parsed.hostname) return false;
                     // Count dots, excluding the TLD (which is after the last dot)

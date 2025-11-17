@@ -1,0 +1,326 @@
+%%html
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Phishing Link Detector (Simulated AI)</title>
+    <!-- Load Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Load Chart.js for Data Visualization -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        /* Custom styles for the dark theme and font */
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0d1117; /* Dark background */
+            color: #c9d1d9; /* Light text */
+        }
+        .card {
+            background-color: #161b22; /* Slightly lighter dark card */
+            border: 1px solid #30363d;
+            box-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -2px rgba(0, 0, 0, 0.1);
+        }
+        .phishing { background-color: #630000; color: #ffcccb; }
+        .suspicious { background-color: #634300; color: #ffe4a7; }
+        .legitimate { background-color: #004d00; color: #c8ffc8; }
+    </style>
+</head>
+<body class="p-4 md:p-8">
+
+    <div class="max-w-4xl mx-auto">
+        <h1 class="text-4xl font-bold text-center mb-1 text-blue-400">AI Phishing Detector</h1>
+        <p class="text-center text-gray-400 mb-6">Heuristic Model & Data Exploration</p>
+
+        <!-- URL Input Card -->
+        <div class="card p-6 rounded-xl mb-8">
+            <h2 class="text-xl font-semibold mb-4 text-blue-300">Enter URL to Analyze</h2>
+            <div class="flex flex-col md:flex-row gap-4">
+                <input type="text" id="urlInput" placeholder="e.g., https://safe.bank-login.com@192.168.1.1/verify"
+                       class="flex-grow p-3 rounded-lg bg-gray-700 text-white border border-gray-600 focus:outline-none focus:ring-2 focus:ring-blue-500"
+                       value="https://login.secure-portal-update.com/verify-account-info-a=1234567890123456789012345678901234567890">
+                <button id="analyzeButton"
+                        class="px-6 py-3 rounded-lg font-bold text-white bg-blue-600 hover:bg-blue-700 transition duration-150 focus:outline-none focus:ring-2 focus:ring-blue-500">
+                    Analyze Link
+                </button>
+            </div>
+            <div id="exampleUrls" class="mt-4 text-sm text-gray-500">
+                Try examples:
+                <a href="#" class="text-green-500 hover:underline" data-url="https://www.google.com/search?q=test">Legitimate</a> |
+                <a href="#" class="text-yellow-500 hover:underline" data-url="http://bank.com.safe-login.net/update">Suspicious</a> |
+                <a href="#" class="text-red-500 hover:underline" data-url="https://secure.login.verify@192.168.1.1/account">Phishing</a>
+            </div>
+        </div>
+
+        <!-- Analysis Results Card -->
+        <div id="resultsContainer" class="hidden">
+            <h2 class="text-3xl font-bold mb-4 text-center">Analysis Verdict</h2>
+            <div id="verdictBox" class="p-6 rounded-xl mb-8 text-center transition-all duration-300">
+                <p class="text-lg font-semibold mb-2">Phish Score (Simulated ML Output):</p>
+                <p id="phishScore" class="text-6xl font-extrabold"></p>
+                <p id="verdictText" class="text-3xl font-bold mt-2"></p>
+            </div>
+
+            <!-- Data Exploration and Visualization -->
+            <div class="grid md:grid-cols-2 gap-8">
+
+                <!-- Feature Extraction Table (Data Exploration) -->
+                <div class="card p-6 rounded-xl">
+                    <h3 class="text-xl font-semibold mb-4 text-pink-300">Feature Extraction Breakdown</h3>
+                    <div id="featureTable" class="space-y-3">
+                        <!-- Features will be injected here -->
+                    </div>
+                </div>
+
+                <!-- Visualization (AI Model Interpretation) -->
+                <div class="card p-6 rounded-xl flex flex-col">
+                    <h3 class="text-xl font-semibold mb-4 text-pink-300">Heuristic Risk Visualization</h3>
+                    <div class="flex-grow max-h-96">
+                        <canvas id="riskChart"></canvas>
+                    </div>
+                    <p class="text-sm text-gray-500 mt-4 italic text-center">Radar chart shows the risk contribution of each feature.</p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Placeholder/Loading Message -->
+        <div id="placeholder" class="text-center p-12 card rounded-xl">
+            <p class="text-gray-400">Enter a URL above and click "Analyze Link" to start the simulated AI detection process.</p>
+        </div>
+    </div>
+
+    <script>
+        // Global variables for Chart.js instance and data
+        let riskChartInstance = null;
+
+        // --- 1. HEURISTIC RULES DEFINITION ---
+        const HEURISTIC_RULES = {
+            // Checks if the URL is excessively long, a common tactic to hide the true domain.
+            urlLength: {
+                name: "URL Length (> 75 chars)",
+                weight: 20,
+                check: (url, parsed) => url.length > 75,
+                description: "Phishing URLs are often very long to conceal suspicious parts."
+            },
+            // Checks for the use of an IP address instead of a domain name.
+            ipAddressInHost: {
+                name: "IP Address in Hostname",
+                weight: 40,
+                check: (url, parsed) => {
+                    if (!parsed.hostname) return false;
+                    // Simple check for four octets
+                    const ipV4Regex = /^\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3}$/;
+                    return ipV4Regex.test(parsed.hostname);
+                },
+                description: "Using an IP address instead of a registered domain is highly suspicious."
+            },
+            // Checks for the '@' symbol, which causes the browser to ignore everything before it.
+            atSymbolPresence: {
+                name: "'@' Symbol (Redirection)",
+                weight: 30,
+                check: (url, parsed) => url.includes('@'),
+                description: "The '@' symbol can redirect the user to a different domain than what appears before it."
+            },
+            // Checks for excessive subdomains, often used to place the legitimate domain name as a subdomain of a malicious one.
+            subdomainDepth: {
+                name: "Excessive Subdomain Depth (> 2)",
+                weight: 25,
+                check: (url, parsed) => {
+                    if (!parsed.hostname) return false;
+                    // Count dots, excluding the TLD (which is after the last dot)
+                    const parts = parsed.hostname.split('.');
+                    // Standard: www.example.com (2 dots, 3 parts). Suspicious if parts.length > 3
+                    return parts.length > 3;
+                },
+                description: "Too many subdomains can indicate a concealed fraudulent root domain."
+            },
+            // Checks for suspicious keywords in the domain or path that imply urgency or sensitive action.
+            suspiciousKeywords: {
+                name: "Suspicious Keywords/Urgency",
+                weight: 15,
+                check: (url, parsed) => {
+                    const keywords = ['login', 'secure', 'verify', 'account', 'update', 'banking'];
+                    const lowerUrl = url.toLowerCase();
+                    return keywords.some(keyword => lowerUrl.includes(keyword));
+                },
+                description: "Keywords that invoke urgency or sensitive actions are common in phishing links."
+            }
+        };
+
+        // --- 2. CORE DETECTION LOGIC (SIMULATED AI) ---
+        function analyzeURL(url) {
+            let phishScore = 0;
+            const featureResults = [];
+            let parsedURL;
+
+            try {
+                // Use the native URL object for robust parsing
+                parsedURL = new URL(url);
+            } catch (e) {
+                console.error("Invalid URL:", e);
+                // Return a high score for invalid/malformed URLs
+                return { phishScore: 100, verdict: 'Error: Invalid URL Format', featureResults: [] };
+            }
+
+            // Iterate through all defined heuristic rules
+            for (const key in HEURISTIC_RULES) {
+                const rule = HEURISTIC_RULES[key];
+                const isTriggered = rule.check(url, parsedURL);
+                const scoreIncrease = isTriggered ? rule.weight : 0;
+
+                phishScore += scoreIncrease;
+
+                featureResults.push({
+                    name: rule.name,
+                    score: scoreIncrease,
+                    maxScore: rule.weight,
+                    isTriggered: isTriggered,
+                    description: rule.description
+                });
+            }
+
+            // Determine the final verdict based on the aggregated score
+            let verdict = "Legitimate";
+            let colorClass = "legitimate";
+
+            if (phishScore >= 70) {
+                verdict = "Phishing Risk: High";
+                colorClass = "phishing";
+            } else if (phishScore >= 30) {
+                verdict = "Suspicious Risk: Medium";
+                colorClass = "suspicious";
+            }
+
+            return { phishScore, verdict, colorClass, featureResults };
+        }
+
+        // --- 3. DATA VISUALIZATION (CHART.JS) ---
+        function updateVisualization(featureResults) {
+            const labels = featureResults.map(f => f.name);
+            const dataScores = featureResults.map(f => f.score);
+            const dataMaxScores = featureResults.map(f => f.maxScore);
+
+            // Destroy previous chart instance if it exists
+            if (riskChartInstance) {
+                riskChartInstance.destroy();
+            }
+
+            const ctx = document.getElementById('riskChart').getContext('2d');
+            riskChartInstance = new Chart(ctx, {
+                type: 'radar',
+                data: {
+                    labels: labels,
+                    datasets: [{
+                        label: 'Risk Contribution',
+                        data: dataScores,
+                        backgroundColor: 'rgba(239, 68, 68, 0.4)', // Red/Pink transparency
+                        borderColor: '#ef4444',
+                        borderWidth: 2,
+                        pointBackgroundColor: '#ef4444',
+                        pointBorderColor: '#fff',
+                        pointHoverBackgroundColor: '#fff',
+                        pointHoverBorderColor: '#ef4444'
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        title: {
+                            display: true,
+                            text: 'Risk Factor Breakdown',
+                            color: '#c9d1d9'
+                        }
+                    },
+                    scales: {
+                        r: {
+                            angleLines: { color: '#30363d' },
+                            grid: { color: '#30363d' },
+                            pointLabels: { color: '#c9d1d9', font: { size: 12 } },
+                            ticks: {
+                                display: false, // Hide ticks for cleaner look
+                                beginAtZero: true,
+                                stepSize: 20,
+                                max: 40,
+                                color: '#c9d1d9'
+                            },
+                            suggestedMin: 0,
+                            suggestedMax: Math.max(...dataMaxScores) * 1.1 // Dynamically set max scale
+                        }
+                    }
+                }
+            });
+        }
+
+        // --- 4. UI UPDATE LOGIC ---
+        function updateUI(analysis) {
+            const { phishScore, verdict, colorClass, featureResults } = analysis;
+
+            // Update main verdict box
+            const verdictBox = document.getElementById('verdictBox');
+            document.getElementById('phishScore').textContent = phishScore;
+            document.getElementById('verdictText').textContent = verdict;
+
+            // Reset and apply new color class
+            verdictBox.className = 'p-6 rounded-xl mb-8 text-center transition-all duration-300';
+            verdictBox.classList.add(colorClass);
+
+            // Update Feature Table (Data Exploration)
+            const featureTable = document.getElementById('featureTable');
+            featureTable.innerHTML = featureResults.map(f => {
+                const statusColor = f.isTriggered ? 'text-red-400 font-bold' : 'text-green-400';
+                const statusIcon = f.isTriggered ? '🚨' : '✅';
+                return `
+                    <div class="border-b border-gray-700 pb-3">
+                        <div class="flex justify-between items-center text-lg">
+                            <span class="font-medium">${f.name}</span>
+                            <span class="${statusColor}">${statusIcon} (${f.score}/${f.maxScore} Risk)</span>
+                        </div>
+                        <p class="text-sm text-gray-500">${f.description}</p>
+                    </div>
+                `;
+            }).join('');
+
+            // Show results and hide placeholder
+            document.getElementById('resultsContainer').classList.remove('hidden');
+            document.getElementById('placeholder').classList.add('hidden');
+
+            // Update the Chart
+            updateVisualization(featureResults);
+        }
+
+        // --- 5. EVENT LISTENERS ---
+        document.getElementById('analyzeButton').addEventListener('click', () => {
+            const url = document.getElementById('urlInput').value.trim();
+            if (url) {
+                const analysis = analyzeURL(url);
+                updateUI(analysis);
+            }
+        });
+
+        // Example URL Click Handlers
+        document.querySelectorAll('#exampleUrls a').forEach(link => {
+            link.addEventListener('click', (e) => {
+                e.preventDefault();
+                const url = e.target.getAttribute('data-url');
+                document.getElementById('urlInput').value = url;
+
+                // Automatically run analysis
+                const analysis = analyzeURL(url);
+                updateUI(analysis);
+            });
+        });
+
+        // Initialize with default analysis on load (optional, based on the initial input value)
+        window.onload = () => {
+             const initialUrl = document.getElementById('urlInput').value.trim();
+             if (initialUrl) {
+                const analysis = analyzeURL(initialUrl);
+                updateUI(analysis);
+             }
+        };
+
+    </script>
+</body>
+</html>
